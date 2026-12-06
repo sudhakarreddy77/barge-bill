@@ -1,0 +1,129 @@
+
+{
+  "vendor": {
+    "name": "Pelican River Towing Co.",
+    "freight": {
+      "clause": "1.1",
+      "minimum_billed_tons": "1500",
+      "routes": [
+        {
+          "origin": "Riverbend Quarry",
+          "destination": "Cameron",
+          "rate": "18.40"
+        },
+        {
+          "origin": "Ohio Valley Stone",
+          "destination": "Cameron",
+          "rate": "19.85"
+        },
+        {
+          "origin": "Riverbend Quarry",
+          "destination": "Burnside",
+          "rate": "16.65"
+        },
+        {
+          "origin": "Riverbend Quarry",
+          "destination": "Waterproof",
+          "rate": "12.90"
+        }
+      ]
+    },
+    "fuel_escalator": {
+      "clause": "1.2",
+      "base_price": "2.50",
+      "index": "Gulf Coast No 2 Diesel Retail Prices",
+      "index_frequency": "monthly",
+      "reference_month": "loading_date",
+      "rate_decimal_places": 2,
+      "minimum_rate": "0.00",
+      "fuel_factors": {
+        "Riverbend Quarry": "1.75",
+        "Ohio Valley Stone": "1.40"
+      }
+    },
+"demurrage": {
+  "clause": "1.3",
+  "combined_free_days": 8,
+  "daily_rate": "300.00",
+  "partial_day_counts_as_full": true,
+  "sundays_count_as_free_time": true,
+  "holidays_count_as_free_time": false,
+  "holidays_are_chargeable": false,
+  "holidays": [
+    "2026-05-25",
+    "2026-07-04",
+    "2026-09-07"
+  ]
+},
+    "storage": {
+      "clause": "1.4",
+      "free_days": 0,
+      "daily_rate": "400.00",
+      "partial_day_counts_as_full": true,
+      "start_event": "fleet_in",
+      "end_event": "destination_placed"
+    },
+    "billing": {
+      "clause": "1.5",
+      "freight_frequency": "loading_group",
+      "escalator_frequency": "loading_group",
+      "demurrage_frequency": "monthly_per_job",
+      "storage_frequency": "monthly_per_job"
+    }
+  },
+  "clients": {
+    "51207": {
+      "clause": "2.1",
+      "name": "Sabine Pass LNG Expansion",
+      "job": "3108.002",
+      "contract_type": "time_and_materials",
+      "idle_time": {
+        "recoverable": true,
+        "markup": "0.10"
+      },
+      "fuel": {
+        "method": "cost_plus",
+        "markup": "0.10"
+      },
+      "cost_basis": "contractually_owed"
+    },
+    "51219": {
+      "clause": "2.2",
+      "name": "Ascension Steel Site Prep",
+      "job": "3115.006",
+      "contract_type": "fixed_unit_price",
+      "idle_time": {
+        "recoverable": true,
+        "markup": "0.00",
+        "written_notice_required": true,
+        "notice_deadline_days": 7,
+        "notice_day_type": "calendar",
+        "notice_reference": "destination_released"
+      },
+      "fuel": {
+        "method": "indexed_adjustment",
+        "base_price": "4.90",
+        "tolerance": "0.05",
+        "fuel_factor": "1.60",
+        "tonnage_cap": "40000",
+        "cap_start_date": "2026-06-01",
+        "reference_month": "freight_invoice_date",
+        "allow_negative_adjustment": true,
+        "other_fuel_recovery_allowed": false
+      }
+    },
+    "51233": {
+      "clause": "2.3",
+      "name": "Tensas Port Expansion",
+      "job": "3120.001",
+      "contract_type": "lump_sum",
+      "idle_time": {
+        "recoverable": false
+      },
+      "fuel": {
+        "method": "none"
+      },
+      "additional_barge_cost_recovery": false
+    }
+  }
+}

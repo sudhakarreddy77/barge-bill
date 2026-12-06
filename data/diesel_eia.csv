@@ -1,0 +1,5 @@
+month,price_usd_per_gallon,source,retrieved_on
+2026-05,5.124,https://www.eia.gov/dnav/pet/hist/LeafHandler.ashx?n=PET&s=EMD_EPD2D_PTE_R30_DPG&f=M,2026-12-05
+2026-06,4.606,https://www.eia.gov/dnav/pet/hist/LeafHandler.ashx?n=PET&s=EMD_EPD2D_PTE_R30_DPG&f=M,2026-12-05
+2026-07,4.700,https://www.eia.gov/dnav/pet/hist/LeafHandler.ashx?n=PET&s=EMD_EPD2D_PTE_R30_DPG&f=M,2026-12-05
+2026-08,5.253,https://www.eia.gov/dnav/pet/hist/LeafHandler.ashx?n=PET&s=EMD_EPD2D_PTE_R30_DPG&f=M,2026-12-05

@@ -1,0 +1,18 @@
+# Normalize text files
+* text=auto
+
+# Preserve source code
+*.py text eol=lf
+*.txt text eol=lf
+*.md text eol=lf
+*.json text eol=lf
+*.csv text eol=lf
+
+# Protect binary files
+*.pdf binary
+*.xlsx binary
+*.xls binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.zip binary
