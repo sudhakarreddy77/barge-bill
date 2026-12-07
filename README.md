@@ -40,7 +40,7 @@ Analysis of the June–August 2026 baseline dataset produced the following resul
 - 3 unverified AP invoices
 - 41 audit findings
 - Zero failed baseline documents
-- 150 automated tests passed
+- 156 automated tests passed
 
 ### Client Billing Recommendations
 
@@ -227,7 +227,7 @@ python -m pytest -q
 Latest local regression result:
 
 ```text
-150 passed in 28.28s
+156 passed in 28.61s
 ```
 
 Run the integrated financial audit:
