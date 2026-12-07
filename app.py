@@ -176,7 +176,7 @@ def invoice_dataframe(result):
             "Outstanding": None,
             "Clause": None,
             "Reason": item.reason,
-            "Source": item.source,
+            "Source": getattr(item, "source", "AP export"),
         })
 
     return pd.DataFrame(records)
@@ -1076,7 +1076,7 @@ with accounting_tab:
                 "Invoice": item.invoice,
                 "Month": item.month,
                 "Amount": numeric(item.amount),
-                "Source": item.source,
+                "Source": getattr(item, "source", "AP export"),
                 "Reason": item.reason,
             }
             for item
