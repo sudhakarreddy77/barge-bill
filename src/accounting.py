@@ -53,6 +53,7 @@ class UnknownInvoice:
     month: str
     amount: Decimal
     reason: str
+    source: str = "AP export"
 
 
 @dataclass

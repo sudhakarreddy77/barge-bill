@@ -234,7 +234,7 @@ def write_invoice_lines(
             None,
             safe_text(
                 f"{item.reason}. "
-                f"Amount from AP export; "
+                f"Amount from {item.source}; "
                 f"contractual cost cannot "
                 f"be established."
             ),

@@ -176,7 +176,7 @@ def invoice_dataframe(result):
             "Outstanding": None,
             "Clause": None,
             "Reason": item.reason,
-            "Source": "AP export",
+            "Source": item.source,
         })
 
     return pd.DataFrame(records)
@@ -441,16 +441,33 @@ else:
     )
 
 
+
 if result.failed_files:
 
-    st.error(
-        "Some documents could not be fully "
-        "processed. Financial results exclude "
-        "their unverified charges unless an AP "
-        "amount is available."
+    st.warning(
+        f"{len(result.failed_files)} document(s) "
+        "could not be fully validated. "
+        "Available printed invoice totals or "
+        "AP amounts have been retained as "
+        "unverified financial exposure. "
+        "Unreadable amounts require manual "
+        "verification.",
+        icon="⚠️",
     )
 
-    st.write(result.failed_files)
+    with st.expander(
+        "View documents requiring manual review"
+    ):
+
+        for filename in result.failed_files:
+            st.write(filename)
+
+    st.caption(
+        "A balanced reconciliation does not "
+        "guarantee complete financial exposure "
+        "when source documents are unreadable."
+    )
+
 
 
 # ==================================================
@@ -551,10 +568,21 @@ with overview_tab:
 
     if summary.reconciliation_difference == 0:
 
-        st.success(
-            "Financial reconciliation balanced: "
-            "$0.00 unexplained difference."
-        )
+        if result.failed_files:
+
+            st.warning(
+                "Recorded amounts reconcile to "
+                "$0.00 difference. However, "
+                "financial completeness requires "
+                "verification of failed documents."
+            )
+
+        else:
+
+            st.success(
+                "Financial reconciliation balanced: "
+                "$0.00 unexplained difference."
+            )
 
     else:
 
@@ -617,8 +645,9 @@ with overview_tab:
         )
 
         st.caption(
-            "Unknown includes unverified AP invoice "
-            "records, not just parsed charge lines."
+            "Unknown includes unverified charge lines, "
+            "AP invoice records and rejected PDFs "
+            "with readable printed totals."
         )
 
     with right:
@@ -1036,7 +1065,7 @@ with accounting_tab:
         )
 
         col3.metric(
-            "Missing or mismatched PDFs",
+            "Unverified invoice records",
             len(
                 result.accounting.unknown_invoices
             ),
@@ -1047,6 +1076,7 @@ with accounting_tab:
                 "Invoice": item.invoice,
                 "Month": item.month,
                 "Amount": numeric(item.amount),
+                "Source": item.source,
                 "Reason": item.reason,
             }
             for item

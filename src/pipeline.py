@@ -33,6 +33,7 @@ from src.accounting import (
     reconcile_pm,
     AccountingResult,
     PMResult,
+    UnknownInvoice,
 )
 
 
@@ -178,11 +179,17 @@ def load_baseline_pdfs(
 
 def parse_documents(
     documents: list[PDFInput],
-):
+) -> tuple[
+    list[Invoice],
+    list[Problem],
+    list[str],
+    list[Invoice],
+]:
 
     invoices = []
     problems = []
     failed_files = []
+    rejected = []
 
     for document in documents:
 
@@ -216,6 +223,8 @@ def parse_documents(
                     document.filename
                 )
 
+                rejected.append(invoice)
+
                 continue
 
             invoices.append(invoice)
@@ -244,6 +253,7 @@ def parse_documents(
         invoices,
         problems,
         failed_files,
+        rejected,
     )
 
 
@@ -258,6 +268,27 @@ def build_summary(
 ):
 
     checks = vendor.checks
+      # Separate AP-backed unknown invoices from
+    # rejected PDFs with readable printed totals.
+
+    unknown_ap_amount = sum(
+        (
+            item.amount
+            for item in accounting.unknown_invoices
+            if item.source == "AP export"
+        ),
+        ZERO,
+    )
+
+    rejected_pdf_amount = sum(
+        (
+            item.amount
+            for item in accounting.unknown_invoices
+            if item.source != "AP export"
+        ),
+        ZERO,
+    )
+
 
     counts = Counter(
         check.decision
@@ -290,8 +321,7 @@ def build_summary(
                 for c in checks
             ),
             ZERO,
-        ),
-
+        ) + rejected_pdf_amount,
         ap_total=accounting.ap_total,
 
         known_owed=sum(
@@ -327,9 +357,8 @@ def build_summary(
             ZERO,
         ),
 
-        unknown_ap_amount=(
-            accounting.unknown_total
-        ),
+        unknown_ap_amount=unknown_ap_amount,
+    
 
         unknown_pdf_amount=sum(
             (
@@ -339,7 +368,7 @@ def build_summary(
                 == Decision.UNKNOWN
             ),
             ZERO,
-        ),
+        ) + rejected_pdf_amount,
 
         underbilling=sum(
             (
@@ -482,7 +511,7 @@ def run_pipeline(
 
     inputs.extend(documents or [])
 
-    invoices, parsing_problems, failed_files = (
+    invoices, parsing_problems, failed_files, rejected= (
         parse_documents(inputs)
     )
 
@@ -576,6 +605,79 @@ def run_pipeline(
 
         accounting = AccountingResult()
         pm = PMResult()
+    
+    # ==================================================
+    # PRESERVE UNVERIFIED INVOICE EXPOSURE
+    # ==================================================
+
+    known_numbers = (
+        {
+            invoice.number
+            for invoice in vendor.invoices
+        }
+        |
+        {
+            record.invoice
+            for record in accounting.records
+        }
+        |
+        {
+            item.invoice
+            for item in accounting.unknown_invoices
+        }
+    )
+
+    for invoice in rejected:
+
+        # Do not double count invoices already
+        # represented by valid PDFs or AP records.
+
+        if invoice.number in known_numbers:
+            continue
+
+        # Never invent an amount for a document
+        # whose printed total cannot be read.
+
+        if invoice.printed_total is None:
+
+            parsing_problems.append(
+                Problem(
+                    invoice=invoice.number,
+                    problem=(
+                        "Rejected PDF has an "
+                        "unreadable printed total."
+                    ),
+                    action=(
+                        "Manually verify the invoice "
+                        "amount. Financial exposure "
+                        "may be incomplete."
+                    ),
+                )
+            )
+
+            continue
+
+        accounting.unknown_invoices.append(
+            UnknownInvoice(
+                invoice=invoice.number,
+                month=invoice.invoice_date.strftime(
+                    "%Y-%m"
+                ),
+                amount=invoice.printed_total,
+                reason=(
+                    "PDF failed validation: "
+                    + "; ".join(invoice.warnings)
+                ),
+                source=(
+                    f"PDF {invoice.source_file}"
+                ),
+            )
+        )
+
+        known_numbers.add(
+            invoice.number
+        )
+
 
     summary = build_summary(
         vendor,

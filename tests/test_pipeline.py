@@ -243,3 +243,468 @@ def test_empty_dataset():
     assert result.summary.line_count == 0
 
     assert result.summary.pdf_billed == D("0")
+
+def test_failed_invoice_counted_as_unknown(monkeypatch):
+
+    from datetime import date
+    from decimal import Decimal
+    from src.models import Invoice
+    import src.pipeline as pipeline
+
+    def fake_parse(content, source_file=None):
+
+        invoice = Invoice(
+            number="DA26-999999",
+            invoice_type="Demurrage",
+            invoice_date=date(2026, 9, 30),
+            source_file=source_file,
+            printed_total=Decimal("1234.56"),
+        )
+
+        invoice.warnings.append(
+            "Parsed total 0.00 does not match "
+            "printed total 1234.56"
+        )
+
+        return invoice
+
+    monkeypatch.setattr(
+        pipeline,
+        "parse_invoice",
+        fake_parse,
+    )
+
+    result = pipeline.run_pipeline(
+        documents=[
+            pipeline.PDFInput(
+                "bad.pdf",
+                b"x",
+            )
+        ],
+        include_baseline=False,
+    )
+
+    assert "bad.pdf" in result.failed_files
+
+    assert result.summary.unknown_total == (
+        Decimal("1234.56")
+    )
+
+    assert result.summary.total_billed == (
+        Decimal("1234.56")
+    )
+
+    assert result.summary.pdf_billed == (
+        Decimal("1234.56")
+    )
+
+    assert result.summary.unknown_pdf_amount == (
+        Decimal("1234.56")
+    )
+
+    assert result.summary.unknown_ap_amount == (
+        Decimal("0.00")
+    )
+
+    assert result.summary.ap_total == (
+        Decimal("0.00")
+    )
+
+    assert result.summary.known_owed == (
+        Decimal("0.00")
+    )
+
+    assert result.summary.reconciliation_difference == (
+        Decimal("0.00")
+    )
+
+    assert len(
+        result.accounting.unknown_invoices
+    ) == 1
+
+    assert (
+        result.accounting.unknown_invoices[0].source
+        == "PDF bad.pdf"
+    )
+
+def test_duplicate_rejected_invoices(monkeypatch):
+
+    from datetime import date
+    from decimal import Decimal
+    from src.models import Invoice
+    import src.pipeline as pipeline
+
+    def fake_parse(content, source_file=None):
+
+        return Invoice(
+            number="DA26-999991",
+            invoice_type="Demurrage",
+            invoice_date=date(2026, 9, 30),
+            source_file=source_file,
+            printed_total=Decimal("1500.00"),
+            warnings=["Invoice total mismatch"],
+        )
+
+    monkeypatch.setattr(
+        pipeline,
+        "parse_invoice",
+        fake_parse,
+    )
+
+    result = pipeline.run_pipeline(
+        documents=[
+            pipeline.PDFInput("bad1.pdf", b"x"),
+            pipeline.PDFInput("bad2.pdf", b"x"),
+        ],
+        include_baseline=False,
+    )
+
+    assert result.summary.unknown_total == (
+        Decimal("1500.00")
+    )
+
+    assert result.summary.total_billed == (
+        Decimal("1500.00")
+    )
+
+    assert len(
+        result.accounting.unknown_invoices
+    ) == 1
+
+    assert result.summary.reconciliation_difference == (
+        Decimal("0.00")
+    )
+
+def test_rejected_invoice_without_total(monkeypatch):
+
+    from datetime import date
+    from decimal import Decimal
+    from src.models import Invoice
+    import src.pipeline as pipeline
+
+    def fake_parse(content, source_file=None):
+
+        return Invoice(
+            number="DA26-999992",
+            invoice_type="Demurrage",
+            invoice_date=date(2026, 9, 30),
+            source_file=source_file,
+            printed_total=None,
+            warnings=["Printed total unreadable"],
+        )
+
+    monkeypatch.setattr(
+        pipeline,
+        "parse_invoice",
+        fake_parse,
+    )
+
+    result = pipeline.run_pipeline(
+        documents=[
+            pipeline.PDFInput(
+                "unreadable.pdf",
+                b"x",
+            )
+        ],
+        include_baseline=False,
+    )
+
+    assert "unreadable.pdf" in result.failed_files
+
+    assert result.summary.unknown_total == (
+        Decimal("0.00")
+    )
+
+    assert not result.accounting.unknown_invoices
+
+    assert any(
+        "unreadable printed total" in p.problem.lower()
+        for p in result.problems
+    )
+
+def test_multiple_rejected_invoices(monkeypatch):
+
+    from datetime import date
+    from decimal import Decimal
+    from src.models import Invoice
+    import src.pipeline as pipeline
+
+    def fake_parse(content, source_file=None):
+
+        if source_file == "bad1.pdf":
+
+            number = "DA26-999993"
+            amount = Decimal("1000.00")
+
+        else:
+
+            number = "DA26-999994"
+            amount = Decimal("2500.00")
+
+        return Invoice(
+            number=number,
+            invoice_type="Demurrage",
+            invoice_date=date(2026, 9, 30),
+            source_file=source_file,
+            printed_total=amount,
+            warnings=["Invoice validation failed"],
+        )
+
+    monkeypatch.setattr(
+        pipeline,
+        "parse_invoice",
+        fake_parse,
+    )
+
+    result = pipeline.run_pipeline(
+        documents=[
+            pipeline.PDFInput("bad1.pdf", b"x"),
+            pipeline.PDFInput("bad2.pdf", b"y"),
+        ],
+        include_baseline=False,
+    )
+
+    assert result.summary.unknown_pdf_amount == (
+        Decimal("3500.00")
+    )
+
+    assert result.summary.unknown_ap_amount == (
+        Decimal("0.00")
+    )
+
+    assert result.summary.total_billed == (
+        Decimal("3500.00")
+    )
+
+    assert len(
+        result.accounting.unknown_invoices
+    ) == 2
+
+    assert result.summary.reconciliation_difference == (
+        Decimal("0.00")
+    )
+
+def test_rejected_invoice_excel_export(monkeypatch):
+
+    from datetime import date
+    from decimal import Decimal
+    from io import BytesIO
+    from openpyxl import load_workbook
+    from src.models import Invoice
+    from src.export import export_results
+    import src.pipeline as pipeline
+
+    def fake_parse(content, source_file=None):
+
+        return Invoice(
+            number="DA26-999995",
+            invoice_type="Demurrage",
+            invoice_date=date(2026, 9, 30),
+            source_file=source_file,
+            printed_total=Decimal("1750.00"),
+            warnings=["Invoice validation failed"],
+        )
+
+    monkeypatch.setattr(
+        pipeline,
+        "parse_invoice",
+        fake_parse,
+    )
+
+    result = pipeline.run_pipeline(
+        documents=[
+            pipeline.PDFInput(
+                "rejected.pdf",
+                b"x",
+            )
+        ],
+        include_baseline=False,
+    )
+
+    workbook = load_workbook(
+        BytesIO(export_results(result))
+    )
+
+    worksheet = workbook["Invoice lines"]
+
+    rows = [
+        row
+        for row in worksheet.iter_rows(
+            min_row=2,
+            values_only=True,
+        )
+        if row[0] == "DA26-999995"
+    ]
+
+    assert len(rows) == 1
+
+    row = rows[0]
+
+    assert Decimal(str(row[3])) == (
+        Decimal("1750.00")
+    )
+
+    assert row[4].lower() == "unknown"
+
+    assert row[5] is None
+
+    assert "PDF rejected.pdf" in row[6]
+def test_duplicate_rejected_invoices(monkeypatch):
+    from datetime import date
+    from decimal import Decimal
+    from src.models import Invoice
+    import src.pipeline as pipeline
+
+    def fake_parse(content, source_file=None):
+        return Invoice(
+            number="DA26-999991",
+            invoice_type="Demurrage",
+            invoice_date=date(2026, 9, 30),
+            source_file=source_file,
+            printed_total=Decimal("1500.00"),
+            warnings=["Invoice total mismatch"],
+        )
+
+    monkeypatch.setattr(
+        pipeline,
+        "parse_invoice",
+        fake_parse,
+    )
+
+    result = pipeline.run_pipeline(
+        documents=[
+            pipeline.PDFInput("bad1.pdf", b"x"),
+            pipeline.PDFInput("bad2.pdf", b"x"),
+        ],
+        include_baseline=False,
+    )
+
+    assert result.summary.unknown_total == Decimal("1500.00")
+    assert result.summary.total_billed == Decimal("1500.00")
+    assert len(result.accounting.unknown_invoices) == 1
+    assert result.summary.reconciliation_difference == Decimal("0.00")
+
+
+def test_rejected_invoice_without_total(monkeypatch):
+    from datetime import date
+    from decimal import Decimal
+    from src.models import Invoice
+    import src.pipeline as pipeline
+
+    def fake_parse(content, source_file=None):
+        return Invoice(
+            number="DA26-999992",
+            invoice_type="Demurrage",
+            invoice_date=date(2026, 9, 30),
+            source_file=source_file,
+            printed_total=None,
+            warnings=["Printed total unreadable"],
+        )
+
+    monkeypatch.setattr(
+        pipeline,
+        "parse_invoice",
+        fake_parse,
+    )
+
+    result = pipeline.run_pipeline(
+        documents=[
+            pipeline.PDFInput("unreadable.pdf", b"x")
+        ],
+        include_baseline=False,
+    )
+
+    assert "unreadable.pdf" in result.failed_files
+    assert result.summary.unknown_total == Decimal("0.00")
+    assert not result.accounting.unknown_invoices
+    assert any(
+        "unreadable printed total" in p.problem.lower()
+        for p in result.problems
+    )
+
+
+def test_multiple_rejected_invoices(monkeypatch):
+    from datetime import date
+    from decimal import Decimal
+    from src.models import Invoice
+    import src.pipeline as pipeline
+
+    def fake_parse(content, source_file=None):
+        if source_file == "bad1.pdf":
+            number = "DA26-999993"
+            amount = Decimal("1000.00")
+        else:
+            number = "DA26-999994"
+            amount = Decimal("2500.00")
+
+        return Invoice(
+            number=number,
+            invoice_type="Demurrage",
+            invoice_date=date(2026, 9, 30),
+            source_file=source_file,
+            printed_total=amount,
+            warnings=["Invoice validation failed"],
+        )
+
+    monkeypatch.setattr(
+        pipeline,
+        "parse_invoice",
+        fake_parse,
+    )
+
+    result = pipeline.run_pipeline(
+        documents=[
+            pipeline.PDFInput("bad1.pdf", b"x"),
+            pipeline.PDFInput("bad2.pdf", b"y"),
+        ],
+        include_baseline=False,
+    )
+
+    assert result.summary.unknown_pdf_amount == Decimal("3500.00")
+    assert result.summary.unknown_ap_amount == Decimal("0.00")
+    assert result.summary.total_billed == Decimal("3500.00")
+    assert len(result.accounting.unknown_invoices) == 2
+    assert result.summary.reconciliation_difference == Decimal("0.00")
+
+
+def test_rejected_invoice_excel_export(monkeypatch):
+    from datetime import date
+    from decimal import Decimal
+    from io import BytesIO
+    from openpyxl import load_workbook
+    from src.models import Invoice
+    from src.export import export_results
+    import src.pipeline as pipeline
+
+    def fake_parse(content, source_file=None):
+        return Invoice(
+            number="DA26-999995",
+            invoice_type="Demurrage",
+            invoice_date=date(2026, 9, 30),
+            source_file=source_file,
+            printed_total=Decimal("1750.00"),
+            warnings=["Invoice validation failed"],
+        )
+
+    monkeypatch.setattr(
+        pipeline,
+        "parse_invoice",
+        fake_parse,
+    )
+
+    result = pipeline.run_pipeline(
+        documents=[
+            pipeline.PDFInput("rejected.pdf", b"x")
+        ],
+        include_baseline=False,
+    )
+
+    workbook_bytes = export_results(result)
+    wb = load_workbook(BytesIO(workbook_bytes))
+    all_rows = [
+        row
+        for sheet in wb.worksheets
+        for row in sheet.iter_rows(values_only=True)
+    ]
+    matching = [r for r in all_rows if r and "DA26-999995" in [str(c) for c in r if c is not None]]
+    assert matching, "Rejected invoice DA26-999995 not found in exported workbook"
