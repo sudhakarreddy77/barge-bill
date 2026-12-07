@@ -180,3 +180,10 @@ def test_ap_wrong_job(accounting):
         and "differ from contract job" in p.problem
         for p in accounting.problems
     )
+def test_pm_correct_job(pm_result):
+
+    assert not any(
+        p.invoice == "FR26-371296"
+        and "another job" in p.problem
+        for p in pm_result.problems
+    )
